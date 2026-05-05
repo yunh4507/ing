@@ -144,7 +144,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <main className="min-h-screen bg-neutral-50 text-neutral-950">
       {!hasStarted ? (
         <LandingPage onStart={() => setHasStarted(true)} />
       ) : (
@@ -160,56 +160,186 @@ export default function Home() {
 }
 
 function LandingPage({ onStart }: { onStart: () => void }) {
+  const features = [
+    {
+      title: "경험을 한 곳에 정리",
+      description:
+        "활동, 프로젝트, 인턴 경험을 직무 관점으로 모아두고 나만의 커리어 흐름을 선명하게 만듭니다.",
+    },
+    {
+      title: "현직자에게 요청",
+      description:
+        "정리한 경험을 바탕으로 현직자에게 구체적인 피드백을 요청하고 다음 액션을 찾습니다.",
+    },
+    {
+      title: "피드백을 기록",
+      description:
+        "받은 조언과 스스로의 개선점을 남겨두며 취업 준비 과정을 지속적으로 업데이트합니다.",
+    },
+  ];
+
   return (
-    <section className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-6 py-16 text-center">
-      <p className="mb-4 rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-600 shadow-sm">
-        취업 준비 아카이빙 & 현직자 피드백 서비스
-      </p>
+    <div className="bg-neutral-50 text-neutral-950">
+      <section className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-5 sm:px-6 lg:px-8">
+        <header className="flex items-center justify-between border-b border-neutral-200 py-4">
+          <p className="text-lg font-black tracking-tight">ING</p>
+          <a
+            href="#contact"
+            className="rounded-full border border-neutral-950 px-4 py-2 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+          >
+            문의하기
+          </a>
+        </header>
 
-      <h1 className="text-5xl font-bold tracking-tight text-slate-950">ING</h1>
+        <div className="grid flex-1 items-center gap-12 py-14 lg:grid-cols-[1.05fr_0.95fr] lg:py-20">
+          <div>
+            <p className="mb-5 w-fit rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-600">
+              취업 준비 아카이빙 & 현직자 피드백 서비스
+            </p>
 
-      <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600">
-        취준생이 자신의 프로필과 활동 경험을 정리하고, 현직자에게 피드백을
-        요청하며 취업 준비 과정을 더 효과적으로 발전시킬 수 있도록 돕는
-        서비스입니다.
-      </p>
+            <h1 className="max-w-3xl text-6xl font-black leading-[0.95] tracking-tight text-neutral-950 sm:text-7xl lg:text-8xl">
+              ING
+            </h1>
 
-      <button
-        onClick={onStart}
-        className="mt-10 rounded-2xl bg-slate-950 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-slate-800"
+            <p className="mt-6 max-w-2xl text-2xl font-semibold leading-tight text-neutral-900 sm:text-3xl">
+              준비 중인 나를 기록하고, 피드백으로 다음을 만듭니다.
+            </p>
+
+            <p className="mt-6 max-w-2xl text-base leading-8 text-neutral-600 sm:text-lg">
+              ING는 취준생이 프로필과 활동 경험을 정리하고 현직자 피드백을
+              통해 취업 준비의 방향을 구체화할 수 있도록 돕는 서비스입니다.
+            </p>
+
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <button
+                onClick={onStart}
+                className="rounded-full bg-neutral-950 px-6 py-3 text-base font-bold text-white transition hover:bg-neutral-800"
+              >
+                시작하기
+              </button>
+              <a
+                href="#features"
+                className="rounded-full border border-neutral-300 bg-white px-6 py-3 text-center text-base font-bold text-neutral-950 transition hover:border-neutral-950"
+              >
+                서비스 소개
+              </a>
+            </div>
+          </div>
+
+          <div className="border border-neutral-950 bg-white p-4 shadow-[12px_12px_0_#171717] sm:p-6">
+            <div className="border-b border-neutral-200 pb-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-bold text-neutral-500">CAREER LOG</p>
+                <span className="rounded-full bg-neutral-950 px-3 py-1 text-xs font-bold text-white">
+                  LIVE
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-black tracking-tight">
+                경험 정리부터 피드백까지
+              </p>
+            </div>
+
+            <div className="grid gap-3 py-5">
+              {["프로필 작성", "경험 아카이빙", "현직자 요청"].map(
+                (item, index) => (
+                  <div
+                    key={item}
+                    className="flex items-center justify-between border border-neutral-200 px-4 py-4"
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-neutral-400">
+                        STEP 0{index + 1}
+                      </p>
+                      <p className="mt-1 font-bold text-neutral-950">{item}</p>
+                    </div>
+                    <div className="h-3 w-20 bg-neutral-950 sm:w-28" />
+                  </div>
+                )
+              )}
+            </div>
+
+            <div className="bg-neutral-950 p-5 text-white">
+              <p className="text-sm font-semibold text-neutral-300">
+                이번 주 준비 상태
+              </p>
+              <p className="mt-2 text-4xl font-black">72%</p>
+              <p className="mt-3 text-sm leading-6 text-neutral-300">
+                기록된 경험과 피드백 로그를 기준으로 다음 보완점을 확인합니다.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="features"
+        className="border-y border-neutral-200 bg-white px-5 py-20 sm:px-6 lg:px-8"
       >
-        시작하기
-      </button>
+        <div className="mx-auto max-w-6xl">
+          <div className="max-w-2xl">
+            <p className="text-sm font-black uppercase tracking-[0.24em] text-neutral-500">
+              Service
+            </p>
+            <h2 className="mt-4 text-3xl font-black tracking-tight sm:text-5xl">
+              취업 준비를 흐름으로 관리합니다.
+            </h2>
+          </div>
 
-      <div className="mt-16 grid w-full gap-4 md:grid-cols-3">
-        <FeatureCard
-          title="내 프로필"
-          description="간단 소개글과 활동 경험을 목록으로 정리합니다."
-        />
-        <FeatureCard
-          title="현직자 매칭"
-          description="등록된 현직자를 확인하고 피드백 요청을 보냅니다."
-        />
-        <FeatureCard
-          title="피드백 로그"
-          description="보낸 요청과 받은 피드백을 기록하고 다시 확인합니다."
-        />
-      </div>
-    </section>
+          <div className="mt-10 grid gap-4 md:grid-cols-3">
+            {features.map((feature, index) => (
+              <FeatureCard
+                key={feature.title}
+                number={`0${index + 1}`}
+                title={feature.title}
+                description={feature.description}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="contact" className="px-5 py-20 sm:px-6 lg:px-8">
+        <div className="mx-auto grid max-w-6xl gap-8 border-t border-neutral-950 pt-10 lg:grid-cols-[0.9fr_1.1fr]">
+          <div>
+            <p className="text-sm font-black uppercase tracking-[0.24em] text-neutral-500">
+              Contact
+            </p>
+            <h2 className="mt-4 text-3xl font-black tracking-tight sm:text-5xl">
+              서비스 문의
+            </h2>
+          </div>
+
+          <div className="bg-neutral-950 p-6 text-white sm:p-8">
+            <p className="text-xl font-bold leading-8">
+              도입, 제휴, 개선 제안이 있다면 이메일로 문의해주세요.
+            </p>
+            <a
+              href="mailto:hello@ing.career"
+              className="mt-6 inline-flex rounded-full bg-white px-6 py-3 text-base font-black text-neutral-950 transition hover:bg-neutral-200"
+            >
+              hello@ing.career
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
 function FeatureCard({
+  number,
   title,
   description,
 }: {
+  number: string;
   title: string;
   description: string;
 }) {
   return (
-    <div className="rounded-3xl bg-white p-6 text-left shadow-sm">
-      <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
-      <p className="mt-3 text-sm leading-6 text-slate-600">{description}</p>
+    <div className="border border-neutral-200 bg-neutral-50 p-6 text-left">
+      <p className="text-sm font-black text-neutral-400">{number}</p>
+      <h3 className="mt-8 text-xl font-black text-neutral-950">{title}</h3>
+      <p className="mt-4 text-sm leading-7 text-neutral-600">{description}</p>
     </div>
   );
 }
