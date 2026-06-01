@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { useCallback, useEffect, useState } from "react";
+import { supabase, supabaseConfigError } from "../lib/supabase";
 
 // 활동 경험 하나의 데이터 형태입니다.
 // Supabase의 experiences 테이블과 연결됩니다.
@@ -47,6 +47,103 @@ type FeedbackMemo = {
   createdAt: string;
 };
 
+type SaveResult = { ok: true } | { ok: false; message: string };
+
+type SentenceFeedbackItem = {
+  id: number;
+  text: string;
+  improvementPoint: string;
+  question: string;
+  revisionDirection: string;
+};
+
+const initialSentenceFeedbackItems: SentenceFeedbackItem[] = [
+  {
+    id: 1,
+    text: "대학생 마케팅 서포터즈로 활동하며 브랜드 SNS 콘텐츠를 기획하고 카드뉴스를 제작했습니다.",
+    improvementPoint: "본인의 역할이 더 명확히 드러나면 좋습니다.",
+    question: "콘텐츠 기획 과정에서 직접 맡은 의사결정은 무엇이었나요?",
+    revisionDirection:
+      "담당 역할, 실행 범위, 협업 대상을 한 문장 안에서 구체적으로 정리해보세요.",
+  },
+  {
+    id: 2,
+    text: "캠페인 참여율을 높이기 위해 사용자 반응을 분석하고 게시물 주제를 조정했습니다.",
+    improvementPoint: "성과가 구체적인 수치로 드러나면 더 좋습니다.",
+    question: "참여율이 얼마나 개선되었고, 어떤 지표로 확인했나요?",
+    revisionDirection:
+      "분석한 지표와 개선 전후 변화를 함께 적으면 설득력이 높아집니다.",
+  },
+  {
+    id: 3,
+    text: "이 경험을 통해 사용자 관점에서 메시지를 설계하는 중요성을 배웠습니다.",
+    improvementPoint: "문장을 조금 더 간결하게 다듬을 수 있습니다.",
+    question: "배운 점이 다음 활동이나 직무 준비에 어떻게 이어졌나요?",
+    revisionDirection:
+      "느낀 점만 쓰기보다 이후 행동 변화나 직무 역량과 연결해보세요.",
+  },
+];
+
+const SUPABASE_CONNECTION_ERROR_MESSAGE =
+  "Supabase에 연결할 수 없습니다. .env.local의 NEXT_PUBLIC_SUPABASE_URL이 실제 프로젝트 주소인지 확인해주세요.";
+
+function getSupabaseErrorMessage(error: unknown) {
+  const message =
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+      ? error.message
+      : error instanceof Error
+        ? error.message
+        : "";
+
+  const details =
+    typeof error === "object" &&
+    error !== null &&
+    "details" in error &&
+    typeof error.details === "string"
+      ? error.details
+      : "";
+
+  const combinedMessage = `${message} ${details}`.toLowerCase();
+
+  if (
+    combinedMessage.includes("fetch failed") ||
+    combinedMessage.includes("failed to fetch") ||
+    combinedMessage.includes("enotfound") ||
+    combinedMessage.includes("networkerror")
+  ) {
+    return SUPABASE_CONNECTION_ERROR_MESSAGE;
+  }
+
+  if (message) {
+    return `Supabase 오류: ${message}`;
+  }
+
+  return "Supabase 처리 중 알 수 없는 오류가 발생했습니다.";
+}
+
+function ErrorNotice({ message }: { message: string }) {
+  if (!message) return null;
+
+  return (
+    <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700">
+      {message}
+    </div>
+  );
+}
+
+function getSupabaseClient() {
+  if (!supabase) {
+    throw new Error(
+      supabaseConfigError ?? "Supabase 클라이언트를 생성할 수 없습니다."
+    );
+  }
+
+  return supabase;
+}
+
 const mentors: Mentor[] = [
   {
     id: 1,
@@ -87,60 +184,77 @@ export default function Home() {
   );
 
   const [mentorRequests, setMentorRequests] = useState<MentorRequest[]>([]);
+  const [mentorRequestsError, setMentorRequestsError] = useState("");
+
+  const loadMentorRequests = useCallback(async () => {
+    try {
+      const { data, error } = await getSupabaseClient()
+        .from("mentor_requests")
+        .select(
+          "id, mentor_name, mentor_role, title, message, status, created_at"
+        )
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        throw error;
+      }
+
+      // Supabase 컬럼 이름은 mentor_name처럼 snake_case이고,
+      // 화면에서 쓰는 이름은 mentorName처럼 camelCase라서 여기서 변환합니다.
+      const formattedRequests: MentorRequest[] = (data ?? []).map(
+        (request) => ({
+          id: request.id,
+          mentorName: request.mentor_name,
+          mentorRole: request.mentor_role,
+          title: request.title,
+          message: request.message,
+          status: "요청됨",
+          createdAt: new Date(request.created_at).toLocaleDateString("ko-KR"),
+        })
+      );
+
+      setMentorRequests(formattedRequests);
+      setMentorRequestsError("");
+    } catch (error) {
+      console.error("요청 로그 불러오기 오류:", error);
+      setMentorRequestsError(getSupabaseErrorMessage(error));
+    }
+  }, []);
 
   // 앱이 처음 열릴 때 Supabase에서 현직자 요청 로그를 불러옵니다.
   useEffect(() => {
-    loadMentorRequests();
-  }, []);
-
-  async function loadMentorRequests() {
-    const { data, error } = await supabase
-      .from("mentor_requests")
-      .select("id, mentor_name, mentor_role, title, message, status, created_at")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      console.error("요청 로그 불러오기 오류:", error);
-      alert("요청 로그를 불러오는 중 오류가 발생했습니다.");
-      return;
-    }
-
-    if (data) {
-      // Supabase 컬럼 이름은 mentor_name처럼 snake_case이고,
-      // 화면에서 쓰는 이름은 mentorName처럼 camelCase라서 여기서 변환합니다.
-      const formattedRequests: MentorRequest[] = data.map((request) => ({
-        id: request.id,
-        mentorName: request.mentor_name,
-        mentorRole: request.mentor_role,
-        title: request.title,
-        message: request.message,
-        status: "요청됨",
-        createdAt: new Date(request.created_at).toLocaleDateString("ko-KR"),
-      }));
-
-      setMentorRequests(formattedRequests);
-    }
-  }
-
-  async function handleAddMentorRequest(newRequest: MentorRequest) {
-    // 현직자 요청을 Supabase mentor_requests 테이블에 저장합니다.
-    const { error } = await supabase.from("mentor_requests").insert({
-      mentor_name: newRequest.mentorName,
-      mentor_role: newRequest.mentorRole,
-      title: newRequest.title,
-      message: newRequest.message,
-      status: newRequest.status,
+    queueMicrotask(() => {
+      loadMentorRequests();
     });
+  }, [loadMentorRequests]);
 
-    if (error) {
+  async function handleAddMentorRequest(
+    newRequest: MentorRequest
+  ): Promise<SaveResult> {
+    // 현직자 요청을 Supabase mentor_requests 테이블에 저장합니다.
+    try {
+      const { error } = await getSupabaseClient().from("mentor_requests").insert({
+        mentor_name: newRequest.mentorName,
+        mentor_role: newRequest.mentorRole,
+        title: newRequest.title,
+        message: newRequest.message,
+        status: newRequest.status,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      // 저장이 끝나면 Supabase에서 다시 목록을 불러옵니다.
+      // 이렇게 해야 피드백 탭과 실제 DB 상태가 정확히 맞습니다.
+      await loadMentorRequests();
+      return { ok: true };
+    } catch (error) {
+      const errorMessage = getSupabaseErrorMessage(error);
       console.error("요청 저장 오류:", error);
-      alert("요청 저장 중 오류가 발생했습니다.");
-      return;
+      setMentorRequestsError(errorMessage);
+      return { ok: false, message: errorMessage };
     }
-
-    // 저장이 끝나면 Supabase에서 다시 목록을 불러옵니다.
-    // 이렇게 해야 피드백 탭과 실제 DB 상태가 정확히 맞습니다.
-    await loadMentorRequests();
   }
 
   return (
@@ -152,6 +266,7 @@ export default function Home() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           mentorRequests={mentorRequests}
+          mentorRequestsError={mentorRequestsError}
           onAddMentorRequest={handleAddMentorRequest}
         />
       )}
@@ -348,12 +463,14 @@ function ServicePage({
   activeTab,
   setActiveTab,
   mentorRequests,
+  mentorRequestsError,
   onAddMentorRequest,
 }: {
   activeTab: "profile" | "mentors" | "feedback";
   setActiveTab: (tab: "profile" | "mentors" | "feedback") => void;
   mentorRequests: MentorRequest[];
-  onAddMentorRequest: (request: MentorRequest) => Promise<void>;
+  mentorRequestsError: string;
+  onAddMentorRequest: (request: MentorRequest) => Promise<SaveResult>;
 }) {
   return (
     <section className="mx-auto min-h-screen max-w-5xl px-6 py-8">
@@ -388,7 +505,10 @@ function ServicePage({
           <MentorsTab onAddMentorRequest={onAddMentorRequest} />
         )}
         {activeTab === "feedback" && (
-          <FeedbackTab mentorRequests={mentorRequests} />
+          <FeedbackTab
+            mentorRequests={mentorRequests}
+            mentorRequestsError={mentorRequestsError}
+          />
         )}
       </div>
     </section>
@@ -418,6 +538,15 @@ function TabButton({
   );
 }
 
+function FeedbackPanelItem({ label, text }: { label: string; text: string }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold text-slate-400">{label}</p>
+      <p className="mt-1 text-sm leading-6 text-slate-700">{text}</p>
+    </div>
+  );
+}
+
 function ProfileTab() {
   const [introInput, setIntroInput] = useState("");
   const [savedIntro, setSavedIntro] = useState("");
@@ -430,6 +559,15 @@ function ProfileTab() {
 
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [sentenceFeedbackItems, setSentenceFeedbackItems] = useState(
+    initialSentenceFeedbackItems
+  );
+  const [selectedSentenceId, setSelectedSentenceId] = useState(
+    initialSentenceFeedbackItems[0].id
+  );
+  const [revisionInput, setRevisionInput] = useState(
+    initialSentenceFeedbackItems[0].text
+  );
 
   // Supabase에서 데이터를 불러오는 중인지 표시합니다.
   const [isLoading, setIsLoading] = useState(true);
@@ -437,69 +575,79 @@ function ProfileTab() {
   // 저장, 수정, 삭제 중인지 표시합니다.
   // 버튼을 여러 번 누르는 실수를 줄이기 위한 상태입니다.
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+
+  const loadProfileData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError("");
+
+    try {
+      const { data: profileData, error: profileError } = await getSupabaseClient()
+        .from("profiles")
+        .select("id, intro")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (profileError) {
+        throw profileError;
+      }
+
+      if (profileData) {
+        setIntroInput(profileData.intro || "");
+        setSavedIntro(profileData.intro || "");
+      }
+
+      const { data: experienceData, error: experienceError } = await getSupabaseClient()
+        .from("experiences")
+        .select("id, title, category, period, description, learning")
+        .order("created_at", { ascending: false });
+
+      if (experienceError) {
+        throw experienceError;
+      }
+
+      setExperiences(experienceData ?? []);
+    } catch (error) {
+      console.error("프로필 데이터 불러오기 오류:", error);
+      setLoadError(getSupabaseErrorMessage(error));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   // 내 프로필 탭이 처음 열릴 때 Supabase에서 소개글과 활동 경험을 불러옵니다.
   useEffect(() => {
-    loadProfileData();
-  }, []);
-
-  async function loadProfileData() {
-    setIsLoading(true);
-
-    const { data: profileData, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, intro")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (profileError) {
-      console.error("프로필 불러오기 오류:", profileError);
-      alert("프로필을 불러오는 중 오류가 발생했습니다.");
-    }
-
-    if (profileData) {
-      setIntroInput(profileData.intro || "");
-      setSavedIntro(profileData.intro || "");
-    }
-
-    const { data: experienceData, error: experienceError } = await supabase
-      .from("experiences")
-      .select("id, title, category, period, description, learning")
-      .order("created_at", { ascending: false });
-
-    if (experienceError) {
-      console.error("활동 경험 불러오기 오류:", experienceError);
-      alert("활동 경험을 불러오는 중 오류가 발생했습니다.");
-    }
-
-    if (experienceData) {
-      setExperiences(experienceData);
-    }
-
-    setIsLoading(false);
-  }
+    queueMicrotask(() => {
+      loadProfileData();
+    });
+  }, [loadProfileData]);
 
   async function handleSaveIntro() {
     setIsSaving(true);
+    setSaveError("");
 
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        intro: introInput,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", 1);
+    try {
+      const { error } = await getSupabaseClient()
+        .from("profiles")
+        .update({
+          intro: introInput,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", 1);
 
-    if (error) {
+      if (error) {
+        throw error;
+      }
+
+      setSavedIntro(introInput);
+      alert("소개글이 저장되었습니다.");
+    } catch (error) {
       console.error("소개글 저장 오류:", error);
-      alert("소개글 저장 중 오류가 발생했습니다.");
+      setSaveError(getSupabaseErrorMessage(error));
+    } finally {
       setIsSaving(false);
-      return;
     }
-
-    setSavedIntro(introInput);
-    setIsSaving(false);
-    alert("소개글이 저장되었습니다.");
   }
 
   function resetExperienceForm() {
@@ -518,47 +666,47 @@ function ProfileTab() {
     }
 
     setIsSaving(true);
+    setSaveError("");
 
-    if (editingId !== null) {
-      const { error } = await supabase
-        .from("experiences")
-        .update({
+    try {
+      if (editingId !== null) {
+        const { error } = await getSupabaseClient()
+          .from("experiences")
+          .update({
+            title,
+            category,
+            period,
+            description,
+            learning,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", editingId);
+
+        if (error) {
+          throw error;
+        }
+      } else {
+        const { error } = await getSupabaseClient().from("experiences").insert({
           title,
           category,
           period,
           description,
           learning,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", editingId);
+        });
 
-      if (error) {
-        console.error("활동 경험 수정 오류:", error);
-        alert("활동 경험 수정 중 오류가 발생했습니다.");
-        setIsSaving(false);
-        return;
+        if (error) {
+          throw error;
+        }
       }
-    } else {
-      const { error } = await supabase.from("experiences").insert({
-        title,
-        category,
-        period,
-        description,
-        learning,
-      });
 
-      if (error) {
-        console.error("활동 경험 추가 오류:", error);
-        alert("활동 경험 추가 중 오류가 발생했습니다.");
-        setIsSaving(false);
-        return;
-      }
+      resetExperienceForm();
+      await loadProfileData();
+    } catch (error) {
+      console.error("활동 경험 저장 오류:", error);
+      setSaveError(getSupabaseErrorMessage(error));
+    } finally {
+      setIsSaving(false);
     }
-
-    resetExperienceForm();
-    await loadProfileData();
-
-    setIsSaving(false);
   }
 
   function handleEditExperience(experience: Experience) {
@@ -570,28 +718,54 @@ function ProfileTab() {
     setLearning(experience.learning);
   }
 
+  const selectedSentence = sentenceFeedbackItems.find(
+    (item) => item.id === selectedSentenceId
+  );
+
+  function handleSelectSentence(item: SentenceFeedbackItem) {
+    setSelectedSentenceId(item.id);
+    setRevisionInput(item.text);
+  }
+
+  function handleApplyRevision() {
+    if (!selectedSentence || !revisionInput.trim()) return;
+
+    setSentenceFeedbackItems((currentItems) =>
+      currentItems.map((item) =>
+        item.id === selectedSentence.id
+          ? { ...item, text: revisionInput.trim() }
+          : item
+      )
+    );
+
+    // TODO: Supabase 저장이 필요해지면 수정된 문장과 피드백 상태를 여기에서 저장합니다.
+  }
+
   async function handleDeleteExperience(id: number) {
     const shouldDelete = confirm("이 활동 경험을 삭제할까요?");
     if (!shouldDelete) return;
 
     setIsSaving(true);
+    setSaveError("");
 
-    const { error } = await supabase.from("experiences").delete().eq("id", id);
+    try {
+      const { error } = await getSupabaseClient().from("experiences").delete().eq("id", id);
 
-    if (error) {
+      if (error) {
+        throw error;
+      }
+
+      if (editingId === id) {
+        resetExperienceForm();
+      }
+
+      await loadProfileData();
+    } catch (error) {
       console.error("활동 경험 삭제 오류:", error);
-      alert("활동 경험 삭제 중 오류가 발생했습니다.");
+      setSaveError(getSupabaseErrorMessage(error));
+    } finally {
       setIsSaving(false);
-      return;
     }
-
-    if (editingId === id) {
-      resetExperienceForm();
-    }
-
-    await loadProfileData();
-
-    setIsSaving(false);
   }
 
   return (
@@ -600,6 +774,7 @@ function ProfileTab() {
       <p className="mt-2 text-sm text-slate-600">
         간단 소개글과 활동 경험을 정리하는 공간입니다.
       </p>
+      <ErrorNotice message={loadError || saveError} />
 
       {isLoading ? (
         <div className="mt-6 rounded-2xl bg-slate-50 p-5 text-sm text-slate-500">
@@ -707,6 +882,102 @@ function ProfileTab() {
           </div>
 
           <div className="rounded-2xl border border-slate-200 p-5">
+            <h3 className="font-semibold text-slate-900">
+              문장별 피드백 연습
+            </h3>
+            <p className="mt-2 text-sm text-slate-500">
+              예시 활동 경험 문장을 선택하고 피드백을 보며 문장을 다듬어보세요.
+            </p>
+
+            <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_0.9fr]">
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <p className="text-sm font-semibold text-slate-700">
+                  원문 영역
+                </p>
+
+                <div className="mt-3 space-y-2">
+                  {sentenceFeedbackItems.map((item) => {
+                    const isSelected = item.id === selectedSentenceId;
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSentence(item)}
+                        className={`w-full rounded-2xl border p-4 text-left text-sm leading-7 transition ${
+                          isSelected
+                            ? "border-slate-950 bg-white text-slate-950 shadow-sm"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        {item.text}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <p className="text-sm font-semibold text-slate-900">
+                  피드백 패널
+                </p>
+
+                {selectedSentence ? (
+                  <div className="mt-4 space-y-4">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-400">
+                        선택한 원문
+                      </p>
+                      <p className="mt-2 rounded-2xl bg-slate-50 p-3 text-sm leading-7 text-slate-700">
+                        {selectedSentence.text}
+                      </p>
+                    </div>
+
+                    <FeedbackPanelItem
+                      label="개선 포인트"
+                      text={selectedSentence.improvementPoint}
+                    />
+                    <FeedbackPanelItem
+                      label="추가로 생각해볼 질문"
+                      text={selectedSentence.question}
+                    />
+                    <FeedbackPanelItem
+                      label="추천 수정 방향"
+                      text={selectedSentence.revisionDirection}
+                    />
+
+                    <div>
+                      <label className="text-xs font-semibold text-slate-400">
+                        수정 입력창
+                      </label>
+                      <textarea
+                        value={revisionInput}
+                        onChange={(event) =>
+                          setRevisionInput(event.target.value)
+                        }
+                        className="mt-2 min-h-28 w-full rounded-2xl border border-slate-200 p-3 text-sm leading-7 outline-none focus:border-slate-400"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleApplyRevision}
+                      disabled={!revisionInput.trim()}
+                      className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      수정 반영
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">
+                    왼쪽에서 문장을 선택하면 피드백이 표시됩니다.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 p-5">
             <h3 className="font-semibold text-slate-900">활동 경험 목록</h3>
 
             {experiences.length === 0 ? (
@@ -780,19 +1051,21 @@ function ProfileTab() {
 function MentorsTab({
   onAddMentorRequest,
 }: {
-  onAddMentorRequest: (request: MentorRequest) => Promise<void>;
+  onAddMentorRequest: (request: MentorRequest) => Promise<SaveResult>;
 }) {
   const [selectedMentor, setSelectedMentor] = useState<Mentor | null>(null);
   const [requestTitle, setRequestTitle] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
   const [isRequestSent, setIsRequestSent] = useState(false);
   const [isSendingRequest, setIsSendingRequest] = useState(false);
+  const [requestError, setRequestError] = useState("");
 
   function handleSelectMentor(mentor: Mentor) {
     setSelectedMentor(mentor);
     setRequestTitle("");
     setRequestMessage("");
     setIsRequestSent(false);
+    setRequestError("");
   }
 
   async function handleSendRequest() {
@@ -812,6 +1085,7 @@ function MentorsTab({
     }
 
     setIsSendingRequest(true);
+    setRequestError("");
 
     const newRequest: MentorRequest = {
       id: Date.now(),
@@ -825,7 +1099,14 @@ function MentorsTab({
 
     // 부모 컴포넌트의 저장 함수를 실행합니다.
     // 이 함수 안에서 Supabase mentor_requests 테이블에 저장됩니다.
-    await onAddMentorRequest(newRequest);
+    const saveResult = await onAddMentorRequest(newRequest);
+
+    if (!saveResult.ok) {
+      setRequestError(saveResult.message);
+      setIsRequestSent(false);
+      setIsSendingRequest(false);
+      return;
+    }
 
     setIsRequestSent(true);
     setRequestTitle("");
@@ -919,6 +1200,8 @@ function MentorsTab({
                 {isSendingRequest ? "요청 저장 중..." : "요청 보내기"}
               </button>
 
+              <ErrorNotice message={requestError} />
+
               {isRequestSent && (
                 <div className="mt-4 rounded-2xl bg-green-50 p-4 text-sm text-green-700">
                   요청이 Supabase에 저장되었습니다. 피드백 탭에서 요청 로그를
@@ -933,7 +1216,13 @@ function MentorsTab({
   );
 }
 
-function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
+function FeedbackTab({
+  mentorRequests,
+  mentorRequestsError,
+}: {
+  mentorRequests: MentorRequest[];
+  mentorRequestsError: string;
+}) {
   const [memoTitle, setMemoTitle] = useState("");
   const [memoContent, setMemoContent] = useState("");
   const [feedbackMemos, setFeedbackMemos] = useState<FeedbackMemo[]>([]);
@@ -945,30 +1234,24 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
   // 저장, 수정, 삭제 중인지 표시합니다.
   // 버튼을 여러 번 누르는 실수를 줄이기 위해 사용합니다.
   const [isSavingMemo, setIsSavingMemo] = useState(false);
+  const [memoError, setMemoError] = useState("");
 
-  // 피드백 탭이 처음 열릴 때 Supabase에서 피드백 메모 목록을 불러옵니다.
-  useEffect(() => {
-    loadFeedbackMemos();
-  }, []);
-
-  async function loadFeedbackMemos() {
+  const loadFeedbackMemos = useCallback(async () => {
     setIsLoadingMemos(true);
+    setMemoError("");
 
-    const { data, error } = await supabase
-      .from("feedback_memos")
-      .select("id, title, content, created_at")
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error } = await getSupabaseClient()
+        .from("feedback_memos")
+        .select("id, title, content, created_at")
+        .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("피드백 메모 불러오기 오류:", error);
-      alert("피드백 메모를 불러오는 중 오류가 발생했습니다.");
-      setIsLoadingMemos(false);
-      return;
-    }
+      if (error) {
+        throw error;
+      }
 
-    if (data) {
       // Supabase의 created_at 값을 화면에서 보기 쉬운 날짜 형태로 바꿉니다.
-      const formattedMemos: FeedbackMemo[] = data.map((memo) => ({
+      const formattedMemos: FeedbackMemo[] = (data ?? []).map((memo) => ({
         id: memo.id,
         title: memo.title,
         content: memo.content,
@@ -976,10 +1259,20 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
       }));
 
       setFeedbackMemos(formattedMemos);
+    } catch (error) {
+      console.error("피드백 메모 불러오기 오류:", error);
+      setMemoError(getSupabaseErrorMessage(error));
+    } finally {
+      setIsLoadingMemos(false);
     }
+  }, []);
 
-    setIsLoadingMemos(false);
-  }
+  // 피드백 탭이 처음 열릴 때 Supabase에서 피드백 메모 목록을 불러옵니다.
+  useEffect(() => {
+    queueMicrotask(() => {
+      loadFeedbackMemos();
+    });
+  }, [loadFeedbackMemos]);
 
   function resetMemoForm() {
     setMemoTitle("");
@@ -999,46 +1292,46 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
     }
 
     setIsSavingMemo(true);
+    setMemoError("");
 
-    if (editingMemoId !== null) {
-      // editingMemoId가 있으면 기존 피드백 메모를 수정합니다.
-      const { error } = await supabase
-        .from("feedback_memos")
-        .update({
+    try {
+      if (editingMemoId !== null) {
+        // editingMemoId가 있으면 기존 피드백 메모를 수정합니다.
+        const { error } = await getSupabaseClient()
+          .from("feedback_memos")
+          .update({
+            title: memoTitle,
+            content: memoContent,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", editingMemoId);
+
+        if (error) {
+          throw error;
+        }
+      } else {
+        // editingMemoId가 없으면 새 피드백 메모를 추가합니다.
+        const { error } = await getSupabaseClient().from("feedback_memos").insert({
           title: memoTitle,
           content: memoContent,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", editingMemoId);
+        });
 
-      if (error) {
-        console.error("피드백 메모 수정 오류:", error);
-        alert("피드백 메모 수정 중 오류가 발생했습니다.");
-        setIsSavingMemo(false);
-        return;
+        if (error) {
+          throw error;
+        }
       }
-    } else {
-      // editingMemoId가 없으면 새 피드백 메모를 추가합니다.
-      const { error } = await supabase.from("feedback_memos").insert({
-        title: memoTitle,
-        content: memoContent,
-      });
 
-      if (error) {
-        console.error("피드백 메모 저장 오류:", error);
-        alert("피드백 메모 저장 중 오류가 발생했습니다.");
-        setIsSavingMemo(false);
-        return;
-      }
+      resetMemoForm();
+
+      // 저장 후 Supabase에서 다시 목록을 불러옵니다.
+      // 이렇게 해야 화면과 실제 DB 상태가 정확히 맞습니다.
+      await loadFeedbackMemos();
+    } catch (error) {
+      console.error("피드백 메모 저장 오류:", error);
+      setMemoError(getSupabaseErrorMessage(error));
+    } finally {
+      setIsSavingMemo(false);
     }
-
-    resetMemoForm();
-
-    // 저장 후 Supabase에서 다시 목록을 불러옵니다.
-    // 이렇게 해야 화면과 실제 DB 상태가 정확히 맞습니다.
-    await loadFeedbackMemos();
-
-    setIsSavingMemo(false);
   }
 
   function handleEditMemo(memo: FeedbackMemo) {
@@ -1052,23 +1345,29 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
     if (!shouldDelete) return;
 
     setIsSavingMemo(true);
+    setMemoError("");
 
-    const { error } = await supabase.from("feedback_memos").delete().eq("id", id);
+    try {
+      const { error } = await getSupabaseClient()
+        .from("feedback_memos")
+        .delete()
+        .eq("id", id);
 
-    if (error) {
+      if (error) {
+        throw error;
+      }
+
+      if (editingMemoId === id) {
+        resetMemoForm();
+      }
+
+      await loadFeedbackMemos();
+    } catch (error) {
       console.error("피드백 메모 삭제 오류:", error);
-      alert("피드백 메모 삭제 중 오류가 발생했습니다.");
+      setMemoError(getSupabaseErrorMessage(error));
+    } finally {
       setIsSavingMemo(false);
-      return;
     }
-
-    if (editingMemoId === id) {
-      resetMemoForm();
-    }
-
-    await loadFeedbackMemos();
-
-    setIsSavingMemo(false);
   }
 
   return (
@@ -1081,6 +1380,7 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
       <div className="mt-6 space-y-6">
         <div className="rounded-2xl border border-slate-200 p-5">
           <h3 className="font-semibold text-slate-900">요청 로그</h3>
+          <ErrorNotice message={mentorRequestsError} />
 
           {mentorRequests.length === 0 ? (
             <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">
@@ -1123,6 +1423,7 @@ function FeedbackTab({ mentorRequests }: { mentorRequests: MentorRequest[] }) {
           <p className="mt-2 text-sm text-slate-500">
             현직자에게 받은 피드백이나 스스로 정리한 개선점을 기록하세요.
           </p>
+          <ErrorNotice message={memoError} />
 
           <div className="mt-4 grid gap-3">
             <input
